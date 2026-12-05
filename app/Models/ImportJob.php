@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Illuminate\Support\Str;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,9 +11,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ImportJob extends Model
 {
-   
+    use HasUlids;
 
     protected $fillable = [
+        'public_id',
         'store_id',
         'uploaded_by_admin_id',
         'data_file_path',
@@ -37,6 +40,15 @@ class ImportJob extends Model
     public const STATUS_COMPLETED = 'completed';
     public const STATUS_COMPLETED_WITH_ERRORS = 'completed_with_errors';
     public const STATUS_FAILED = 'failed';
+
+    protected static function booted(): void
+    {
+        static::creating(function (ImportJob $job) {
+            if (empty($job->public_id)) {
+                $job->public_id = (string) Str::ulid();
+            }
+        });
+    }
 
     public function store(): BelongsTo
     {
