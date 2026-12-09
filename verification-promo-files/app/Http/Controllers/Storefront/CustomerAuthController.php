@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Http\Controllers\Storefront;
+
+use App\Services\CustomerAccountService;
+use App\Services\StoreContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+
+class CustomerAuthController
+{
+    public function __construct(
+        private StoreContext $storeContext,
+        private CustomerAccountService $accounts
+    ) {}
+
+    public function register(Request $request)
+    {
+        $validated = $request->validate([
+            'email' => 'required|email',
+            'password' => 'required|string|min:8',
+            'first_name' => 'nullable|string|max:100',
+            'last_name' => 'nullable|string|max:100',
+        ]);
+
+        $customer = $this->accounts->register($validated);
+
+        // In production: issue Sanctum token or session
+        return response()->json([
+            'customer' => $customer->only(['public_id', 'email', 'first_name', 'last_name']),
+        ], 201);
+    }
+
+    public function login(Request $request)
+    {
+        $validated = $request->validate([
+            'email' => 'required|email',
+            'password' => 'required|string',
+        ]);
+
+        $store = $this->storeContext->get();
+        $emailNormalized = strtolower(trim($validated['email']));
+
+        $customer = \App\Models\Customer::where('store_id', $store->id)
+            ->where('email_normalized', $emailNormalized)
+            ->first();
+
+        if (!$customer || !Hash::check($validated['password'], $customer->password)) {
+            return response()->json(['message' => 'Invalid credentials.'], 401);
+        }
+
+        // In production: issue token
+        return response()->json([
+            'customer' => $customer->only(['public_id', 'email', 'first_name', 'last_name']),
+        ]);
+    }
+
+    public function updateProfile(Request $request)
+    {
+        $validated = $request->validate([
+            'public_id' => 'required|string',
+            'first_name' => 'nullable|string|max:100',
+            'last_name' => 'nullable|string|max:100',
+            'phone' => 'nullable|string|max:30',
+        ]);
+
+        $store = $this->storeContext->get();
+        $customer = \App\Models\Customer::where('store_id', $store->id)
+            ->where('public_id', $validated['public_id'])
+            ->firstOrFail();
+
+        $customer->update([
+            'first_name' => $validated['first_name'] ?? $customer->first_name,
+            'last_name' => $validated['last_name'] ?? $customer->last_name,
+            'phone' => $validated['phone'] ?? $customer->phone,
+        ]);
+
+        return response()->json([
+            'customer' => $customer->only(['public_id', 'email', 'first_name', 'last_name', 'phone']),
+        ]);
+    }
+
+    public function updatePassword(Request $request)
+    {
+        $validated = $request->validate([
+            'public_id' => 'required|string',
+            'current_password' => 'required|string',
+            'password' => 'required|string|min:8',
+        ]);
+
+        $store = $this->storeContext->get();
+        $customer = \App\Models\Customer::where('store_id', $store->id)
+            ->where('public_id', $validated['public_id'])
+            ->firstOrFail();
+
+        if (!Hash::check($validated['current_password'], $customer->password)) {
+            return response()->json(['message' => 'Mot de passe actuel incorrect.'], 422);
+        }
+
+        $customer->update(['password' => Hash::make($validated['password'])]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function verify(Request $request)
+    {
+        $validated = $request->validate([
+            'email' => 'required|email',
+            'code' => 'required|string',
+        ]);
+
+        $store = $this->storeContext->get();
+        $customer = \App\Models\Customer::where('store_id', $store->id)
+            ->where('email_normalized', strtolower(trim($validated['email'])))
+            ->firstOrFail();
+
+        try {
+            $customer = $this->accounts->verify($customer, $validated['code']);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'customer' => $customer->only(['public_id', 'email', 'first_name', 'last_name', 'phone', 'promo_code']),
+            'verified' => true,
+        ]);
+    }
+
+    public function resend(Request $request)
+    {
+        $validated = $request->validate(['email' => 'required|email']);
+        $store = $this->storeContext->get();
+        $customer = \App\Models\Customer::where('store_id', $store->id)
+            ->where('email_normalized', strtolower(trim($validated['email'])))
+            ->firstOrFail();
+
+        $this->accounts->issueVerification($customer);
+        return response()->json(['ok' => true]);
+    }
+}
