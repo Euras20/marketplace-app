@@ -25,7 +25,7 @@ class CustomerAccountService
             throw new \RuntimeException('An account with this email already exists in this store.');
         }
 
-        return Customer::create([
+        $customer = Customer::create([
             'store_id' => $store->id,
             'email' => $data['email'],
             'email_normalized' => $emailNormalized,
@@ -34,6 +34,40 @@ class CustomerAccountService
             'password' => Hash::make($data['password']),
             'account_status' => 'active',
         ]);
+
+        return $customer;
+    }
+
+    public function issueVerification(Customer $customer): string
+    {
+        $code = (string) random_int(100000, 999999);
+        $customer->update([
+            'verification_code' => $code,
+            'verification_expires_at' => now()->addMinutes(30),
+        ]);
+
+        $this->sendVerificationMail($customer, $code);
+        return $code;
+    }
+
+    public function verify(Customer $customer, string $code): Customer
+    {
+        if (!$customer->verification_code || $customer->verification_code !== $code) {
+            throw new \RuntimeException('Code invalide.');
+        }
+        if ($customer->verification_expires_at && now()->greaterThan($customer->verification_expires_at)) {
+            throw new \RuntimeException('Code expiré.');
+        }
+
+        $promo = $customer->promo_code ?: ('JS-' . strtoupper(\Illuminate\Support\Str::random(6)));
+        $customer->update([
+            'email_verified_at' => now(),
+            'verification_code' => null,
+            'verification_expires_at' => null,
+            'promo_code' => $promo,
+        ]);
+
+        return $customer->fresh();
     }
 
     /**
@@ -89,4 +123,42 @@ class CustomerAccountService
             abort(404);
         }
     }
+
+    public function sendVerificationMail(Customer $customer, string $code): void
+    {
+        $from = config('mail.from.address') ?: env('MAIL_FROM_ADDRESS', 'hello@jseurope.shop');
+        $name = config('mail.from.name') ?: 'JS EUROPE';
+        $key = env('RESEND_API_KEY');
+        $html = view('emails.verify', [
+            'code' => $code,
+            'name' => $customer->first_name ?: 'client',
+        ])->render();
+
+        try {
+            if ($key) {
+                $response = \Illuminate\Support\Facades\Http::withToken($key)
+                    ->post('https://api.resend.com/emails', [
+                        'from' => $name . ' <' . $from . '>',
+                        'to' => [$customer->email],
+                        'subject' => 'Votre code de vérification JS EUROPE',
+                        'html' => $html,
+                    ]);
+                if (!$response->successful()) {
+                    throw new \RuntimeException('Resend ' . $response->status() . ': ' . $response->body());
+                }
+                return;
+            }
+
+            \Illuminate\Support\Facades\Mail::to($customer->email)->send(
+                new \App\Mail\VerifyEmail($code, $customer->first_name ?: 'client')
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Verification email failed', [
+                'customer' => $customer->id,
+                'error' => $e->getMessage(),
+            ]);
+            throw $e;
+        }
+    }
+
 }
