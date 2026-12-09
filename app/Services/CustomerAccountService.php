@@ -126,9 +126,13 @@ class CustomerAccountService
 
     public function sendVerificationMail(Customer $customer, string $code): void
     {
-        $from = config('mail.from.address') ?: env('MAIL_FROM_ADDRESS', 'hello@jseurope.shop');
-        $name = config('mail.from.name') ?: 'JS EUROPE';
-        $key = env('RESEND_API_KEY');
+        $key = env('RESEND_API_KEY') ?: env('MAIL_PASSWORD');
+        if (!$key) {
+            throw new \RuntimeException('Put your Resend key in RESEND_API_KEY or MAIL_PASSWORD.');
+        }
+
+        $from = env('MAIL_FROM_ADDRESS', 'hello@jseurope.shop');
+        $name = env('MAIL_FROM_NAME', 'JS EUROPE');
         $who = e($customer->first_name ?: 'client');
         $safeCode = e($code);
         $html = '<div style="font-family:Arial,sans-serif;color:#1a1c1a;max-width:520px;margin:0 auto;padding:24px;">'
@@ -140,31 +144,16 @@ class CustomerAccountService
             . '<p style="font-size:13px;color:#594238;">Si vous n’êtes pas à l’origine de cette demande, ignorez cet email.</p>'
             . '</div>';
 
-        try {
-            if ($key) {
-                $response = \Illuminate\Support\Facades\Http::withToken($key)
-                    ->post('https://api.resend.com/emails', [
-                        'from' => $name . ' <' . $from . '>',
-                        'to' => [$customer->email],
-                        'subject' => 'Votre code de vérification JS EUROPE',
-                        'html' => $html,
-                    ]);
-                if (!$response->successful()) {
-                    throw new \RuntimeException('Resend ' . $response->status() . ': ' . $response->body());
-                }
-                return;
-            }
-
-            \Illuminate\Support\Facades\Mail::to($customer->email)->send(
-                new \App\Mail\VerifyEmail($code, $customer->first_name ?: 'client')
-            );
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Verification email failed', [
-                'customer' => $customer->id,
-                'error' => $e->getMessage(),
+        $response = \Illuminate\Support\Facades\Http::withToken($key)
+            ->post('https://api.resend.com/emails', [
+                'from' => $name . ' <' . $from . '>',
+                'to' => [$customer->email],
+                'subject' => 'Votre code de vérification JS EUROPE',
+                'html' => $html,
             ]);
-            throw $e;
+
+        if (!$response->successful()) {
+            throw new \RuntimeException('Resend ' . $response->status() . ': ' . $response->body());
         }
     }
-
 }
