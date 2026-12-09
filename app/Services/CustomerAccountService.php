@@ -129,10 +129,16 @@ class CustomerAccountService
         $from = config('mail.from.address') ?: env('MAIL_FROM_ADDRESS', 'hello@jseurope.shop');
         $name = config('mail.from.name') ?: 'JS EUROPE';
         $key = env('RESEND_API_KEY');
-        $html = view('emails.verify', [
-            'code' => $code,
-            'name' => $customer->first_name ?: 'client',
-        ])->render();
+        $who = e($customer->first_name ?: 'client');
+        $safeCode = e($code);
+        $html = '<div style="font-family:Arial,sans-serif;color:#1a1c1a;max-width:520px;margin:0 auto;padding:24px;">'
+            . '<div style="color:#9d3e00;font-weight:700;letter-spacing:.08em;font-size:13px;">JS EUROPE</div>'
+            . '<h1 style="font-size:22px;">Confirmez votre compte</h1>'
+            . '<p>Bonjour ' . $who . ',</p>'
+            . '<p>Voici votre code de vérification. Il est valable 30 minutes.</p>'
+            . '<div style="font-size:32px;letter-spacing:8px;font-weight:700;color:#9d3e00;margin:18px 0;">' . $safeCode . '</div>'
+            . '<p style="font-size:13px;color:#594238;">Si vous n’êtes pas à l’origine de cette demande, ignorez cet email.</p>'
+            . '</div>';
 
         try {
             if ($key) {
