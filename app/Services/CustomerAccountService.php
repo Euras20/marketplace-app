@@ -41,10 +41,10 @@ class CustomerAccountService
     public function issueVerification(Customer $customer): string
     {
         $code = (string) random_int(100000, 999999);
-        $customer->update([
+        $customer->forceFill([
             'verification_code' => $code,
             'verification_expires_at' => now()->addMinutes(30),
-        ]);
+        ])->save();
 
         $this->sendVerificationMail($customer, $code);
         return $code;
@@ -52,7 +52,11 @@ class CustomerAccountService
 
     public function verify(Customer $customer, string $code): Customer
     {
-        if (!$customer->verification_code || $customer->verification_code !== $code) {
+        $given = trim($code);
+        if (!$customer->verification_code) {
+            throw new \RuntimeException('Aucun code en attente. Cliquez sur renvoyer.');
+        }
+        if ($customer->verification_code !== $given) {
             throw new \RuntimeException('Code invalide.');
         }
         if ($customer->verification_expires_at && now()->greaterThan($customer->verification_expires_at)) {
@@ -60,12 +64,12 @@ class CustomerAccountService
         }
 
         $promo = $customer->promo_code ?: ('JS-' . strtoupper(\Illuminate\Support\Str::random(6)));
-        $customer->update([
+        $customer->forceFill([
             'email_verified_at' => now(),
             'verification_code' => null,
             'verification_expires_at' => null,
             'promo_code' => $promo,
-        ]);
+        ])->save();
 
         return $customer->fresh();
     }
