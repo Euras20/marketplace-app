@@ -51,6 +51,7 @@ Route::prefix('storefront')->middleware(['resolve.public.store'])->group(functio
     Route::post('/auth/login', [CustomerAuthController::class, 'login']);
     Route::post('/auth/verify', [CustomerAuthController::class, 'verify']);
     Route::post('/auth/resend', [CustomerAuthController::class, 'resend']);
+    Route::post('/promo/preview', [CustomerAuthController::class, 'previewPromo']);
     Route::put('/auth/profile', [CustomerAuthController::class, 'updateProfile']);
     Route::put('/auth/password', [CustomerAuthController::class, 'updatePassword']);
 });
@@ -88,6 +89,7 @@ Route::prefix('admin')->middleware(['admin.store'])->group(function () {
             ->orderBy('created_at', 'desc')
             ->paginate(25);
     });
+
 
     Route::post('/orders/{order}/preparing', [DeliveryController::class, 'preparing']);
     Route::post('/orders/{order}/shipped', [DeliveryController::class, 'shipped']);
