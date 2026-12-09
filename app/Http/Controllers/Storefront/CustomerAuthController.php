@@ -24,10 +24,17 @@ class CustomerAuthController
         ]);
 
         $customer = $this->accounts->register($validated);
+        $mailError = null;
+        try {
+            $this->accounts->issueVerification($customer);
+        } catch (\Throwable $e) {
+            $mailError = $e->getMessage();
+        }
 
-        // In production: issue Sanctum token or session
         return response()->json([
             'customer' => $customer->only(['public_id', 'email', 'first_name', 'last_name']),
+            'mail_sent' => $mailError === null,
+            'mail_error' => $mailError,
         ], 201);
     }
 
@@ -99,6 +106,42 @@ class CustomerAuthController
 
         $customer->update(['password' => Hash::make($validated['password'])]);
 
+        return response()->json(['ok' => true]);
+    }
+
+    public function verify(Request $request)
+    {
+        $validated = $request->validate([
+            'email' => 'required|email',
+            'code' => 'required|string',
+        ]);
+
+        $store = $this->storeContext->get();
+        $customer = \App\Models\Customer::where('store_id', $store->id)
+            ->where('email_normalized', strtolower(trim($validated['email'])))
+            ->firstOrFail();
+
+        try {
+            $customer = $this->accounts->verify($customer, $validated['code']);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'customer' => $customer->only(['public_id', 'email', 'first_name', 'last_name', 'phone', 'promo_code']),
+            'verified' => true,
+        ]);
+    }
+
+    public function resend(Request $request)
+    {
+        $validated = $request->validate(['email' => 'required|email']);
+        $store = $this->storeContext->get();
+        $customer = \App\Models\Customer::where('store_id', $store->id)
+            ->where('email_normalized', strtolower(trim($validated['email'])))
+            ->firstOrFail();
+
+        $this->accounts->issueVerification($customer);
         return response()->json(['ok' => true]);
     }
 }
