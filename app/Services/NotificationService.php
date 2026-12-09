@@ -147,7 +147,7 @@ class NotificationService
             . '<p style="font-size:13px;color:#594238;">Support : ' . e($company['support'] ?? '') . '</p>'
             . '</div>';
 
-        $response = \Illuminate\Support\Facades\Http::withToken($key)->post('https://api.resend.com/emails', [
+        $response = \Illuminate\Support\Facades\Http::withToken($key)->timeout(8)->post('https://api.resend.com/emails', [
             'from' => $fromName . ' <' . $from . '>',
             'to' => [$recipient],
             'subject' => $heading . ' – ' . $order->order_number,
