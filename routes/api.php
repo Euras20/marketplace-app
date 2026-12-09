@@ -49,6 +49,8 @@ Route::prefix('storefront')->middleware(['resolve.public.store'])->group(functio
 
     Route::post('/auth/register', [CustomerAuthController::class, 'register']);
     Route::post('/auth/login', [CustomerAuthController::class, 'login']);
+    Route::put('/auth/profile', [CustomerAuthController::class, 'updateProfile']);
+    Route::put('/auth/password', [CustomerAuthController::class, 'updatePassword']);
 });
 
 // Admin (auth + store context middleware applied in bootstrap)
