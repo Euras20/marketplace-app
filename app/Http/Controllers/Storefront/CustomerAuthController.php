@@ -113,7 +113,7 @@ class CustomerAuthController
     {
         $validated = $request->validate([
             'email' => 'required|email',
-            'code' => 'required|string',
+            'code' => 'required|string|min:4',
         ]);
 
         $store = $this->storeContext->get();
@@ -143,5 +143,26 @@ class CustomerAuthController
 
         $this->accounts->issueVerification($customer);
         return response()->json(['ok' => true]);
+    }
+
+    public function previewPromo(Request $request)
+    {
+        $validated = $request->validate([
+            'code' => 'required|string',
+            'email' => 'required|email',
+            'subtotal' => 'required|numeric|min:0',
+        ]);
+        $store = $this->storeContext->get();
+        $code = strtoupper(trim($validated['code']));
+        $owner = \App\Models\Customer::where('store_id', $store->id)
+            ->where('promo_code', $code)
+            ->whereNotNull('email_verified_at')
+            ->first();
+        $email = strtolower(trim($validated['email']));
+        if (!$owner || strtolower($owner->email_normalized) !== $email) {
+            return response()->json(['valid' => false, 'message' => 'Code invalide pour cet email.'], 422);
+        }
+        $discount = round(((float) $validated['subtotal']) * 0.10, 2);
+        return response()->json(['valid' => true, 'discount' => $discount, 'percent' => 10]);
     }
 }
