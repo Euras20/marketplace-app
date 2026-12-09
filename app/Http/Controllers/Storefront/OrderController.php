@@ -29,6 +29,7 @@ class OrderController
             'city' => 'required|string',
             'region' => 'nullable|string',
             'country_code' => 'required|string|size:2',
+            'promo_code' => 'nullable|string|max:32',
         ]);
 
         $guestToken = $request->header('X-Guest-Cart-Token');
@@ -56,7 +57,7 @@ class OrderController
             'country_code' => $validated['country_code'],
         ];
 
-        $order = $this->orders->createFromCart($cart, $contact, $address);
+        $order = $this->orders->createFromCart($cart, $contact, $address, $validated['promo_code'] ?? null);
 
         try { $this->notifications->notifyAdminNewOrder($order); } catch (\Throwable $e) {}
 

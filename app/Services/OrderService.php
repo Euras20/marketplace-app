@@ -22,7 +22,7 @@ class OrderService
      * Create an order from a cart.
      * Prices, delivery fee and stock reservation are calculated and locked server-side.
      */
-    public function createFromCart(Cart $cart, array $contact, array $deliveryAddress): Order
+    public function createFromCart(Cart $cart, array $contact, array $deliveryAddress, ?string $promoCode = null): Order
     {
         $store = $this->storeContext->get();
 
@@ -30,7 +30,7 @@ class OrderService
             abort(404);
         }
 
-        return DB::transaction(function () use ($cart, $contact, $deliveryAddress, $store) {
+        return DB::transaction(function () use ($cart, $contact, $deliveryAddress, $store, $promoCode) {
             $cart->load('items.variant.product');
 
             $subtotal = 0;
@@ -68,7 +68,20 @@ class OrderService
             }
 
             $deliveryFee = $this->resolveDeliveryFee($store->id);
-            $grandTotal = $subtotal + $deliveryFee;
+            $discount = 0;
+            $code = $promoCode ? strtoupper(trim($promoCode)) : null;
+            if ($code) {
+                $owner = \App\Models\Customer::where('store_id', $store->id)
+                    ->where('promo_code', $code)
+                    ->whereNotNull('email_verified_at')
+                    ->first();
+                $email = strtolower(trim($contact['email'] ?? ''));
+                if (!$owner || strtolower($owner->email_normalized) !== $email) {
+                    throw new \RuntimeException('Code promo invalide.');
+                }
+                $discount = round($subtotal * 0.10, 2);
+            }
+            $grandTotal = max(0, $subtotal + $deliveryFee - $discount);
 
             $order = Order::create([
                 'store_id' => $store->id,
@@ -79,7 +92,7 @@ class OrderService
                 'currency_code' => 'EUR',
                 'subtotal' => $subtotal,
                 'delivery_fee' => $deliveryFee,
-                'discount_total' => 0,
+                'discount_total' => $discount,
                 'grand_total' => $grandTotal,
                 'contact_email' => $contact['email'] ?? null,
                 'contact_phone' => $contact['phone'] ?? null,
