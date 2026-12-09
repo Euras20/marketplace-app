@@ -54,4 +54,51 @@ class CustomerAuthController
             'customer' => $customer->only(['public_id', 'email', 'first_name', 'last_name']),
         ]);
     }
+
+    public function updateProfile(Request $request)
+    {
+        $validated = $request->validate([
+            'public_id' => 'required|string',
+            'first_name' => 'nullable|string|max:100',
+            'last_name' => 'nullable|string|max:100',
+            'phone' => 'nullable|string|max:30',
+        ]);
+
+        $store = $this->storeContext->get();
+        $customer = \App\Models\Customer::where('store_id', $store->id)
+            ->where('public_id', $validated['public_id'])
+            ->firstOrFail();
+
+        $customer->update([
+            'first_name' => $validated['first_name'] ?? $customer->first_name,
+            'last_name' => $validated['last_name'] ?? $customer->last_name,
+            'phone' => $validated['phone'] ?? $customer->phone,
+        ]);
+
+        return response()->json([
+            'customer' => $customer->only(['public_id', 'email', 'first_name', 'last_name', 'phone']),
+        ]);
+    }
+
+    public function updatePassword(Request $request)
+    {
+        $validated = $request->validate([
+            'public_id' => 'required|string',
+            'current_password' => 'required|string',
+            'password' => 'required|string|min:8',
+        ]);
+
+        $store = $this->storeContext->get();
+        $customer = \App\Models\Customer::where('store_id', $store->id)
+            ->where('public_id', $validated['public_id'])
+            ->firstOrFail();
+
+        if (!Hash::check($validated['current_password'], $customer->password)) {
+            return response()->json(['message' => 'Mot de passe actuel incorrect.'], 422);
+        }
+
+        $customer->update(['password' => Hash::make($validated['password'])]);
+
+        return response()->json(['ok' => true]);
+    }
 }
