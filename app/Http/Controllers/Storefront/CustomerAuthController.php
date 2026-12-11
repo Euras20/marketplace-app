@@ -87,6 +87,20 @@ class CustomerAuthController
         ]);
     }
 
+    public function orders(Request $request)
+    {
+        $store = $this->storeContext->get();
+        $customer = \App\Models\Customer::where('store_id', $store->id)
+            ->where('public_id', $request->query('public_id'))
+            ->first();
+        if (!$customer) return response()->json(['orders' => []]);
+        $orders = \App\Models\Order::where('store_id', $store->id)
+            ->where('customer_id', $customer->id)
+            ->orderByDesc('created_at')
+            ->get(['order_number', 'public_id', 'status', 'grand_total', 'created_at']);
+        return response()->json(['orders' => $orders]);
+    }
+
     public function updatePassword(Request $request)
     {
         $validated = $request->validate([
