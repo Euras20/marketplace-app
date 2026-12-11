@@ -52,6 +52,7 @@ Route::prefix('storefront')->middleware(['resolve.public.store'])->group(functio
     Route::post('/auth/verify', [CustomerAuthController::class, 'verify']);
     Route::post('/auth/resend', [CustomerAuthController::class, 'resend']);
     Route::post('/promo/preview', [CustomerAuthController::class, 'previewPromo']);
+    Route::get('/auth/orders', [CustomerAuthController::class, 'orders']);
     Route::put('/auth/profile', [CustomerAuthController::class, 'updateProfile']);
     Route::put('/auth/password', [CustomerAuthController::class, 'updatePassword']);
 });
