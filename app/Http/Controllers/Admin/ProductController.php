@@ -20,12 +20,20 @@ class ProductController
     {
         $store = $this->storeContext->get();
 
-        $products = Product::where('store_id', $store->id)
-            ->with(['category', 'brand', 'variants.inventory'])
+        $q = Product::where('store_id', $store->id)
+            ->with(['category', 'brand', 'variants.inventory', 'media'])
             ->when($request->status, fn ($q, $status) => $q->where('status', $status))
-            ->when($request->boolean('is_promo'), fn ($q) => $q->where('is_promo', true))
-            ->orderBy('created_at', 'desc')
-            ->paginate(25);
+            ->when($request->boolean('is_promo'), fn ($q) => $q->where('is_promo', true));
+
+        if ($search = $request->input('search')) {
+            $q->where(function ($query) use ($search) {
+                $query->where('name', 'like', "%$search%")
+                    ->orWhere('slug', 'like', "%$search%")
+                    ->orWhereHas('variants', fn ($v) => $v->where('sku', 'like', "%$search%"));
+            });
+        }
+
+        $products = $q->orderBy('created_at', 'desc')->paginate(25);
 
         return response()->json($products);
     }
@@ -143,7 +151,27 @@ class ProductController
 
         $this->saveAttributes($product, $request->input('attributes'));
 
-        return response()->json($product->fresh(['category', 'brand', 'variants', 'attributeValues.definition']));
+        // Handle image_urls on update (replace existing URL-based media)
+        if ($request->has('image_urls')) {
+            $urls = array_filter((array) $request->input('image_urls'));
+            // Remove previous URL-disk media
+            $product->media()->where('storage_disk', 'url')->delete();
+            $sort = $product->media()->count();
+            foreach ($urls as $url) {
+                \App\Models\ProductMedia::create([
+                    'store_id' => $product->store_id,
+                    'product_id' => $product->id,
+                    'storage_disk' => 'url',
+                    'storage_path' => $url,
+                    'alt_text' => $product->name,
+                    'sort_order' => $sort,
+                    'is_primary' => $sort === 0,
+                ]);
+                $sort++;
+            }
+        }
+
+        return response()->json($product->fresh(['category', 'brand', 'variants.inventory', 'media', 'attributeValues.definition']));
     }
 
     public function publish(Product $product, CatalogueService $catalogue)

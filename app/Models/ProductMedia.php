@@ -22,6 +22,19 @@ class ProductMedia extends Model
         'is_primary' => 'boolean',
     ];
 
+    protected $appends = ['url'];
+
+    public function getUrlAttribute(): ?string
+    {
+        if ($this->storage_disk === 'url') {
+            return $this->storage_path;
+        }
+        if ($this->storage_disk === 'public' && $this->storage_path) {
+            return \Storage::disk('public')->url($this->storage_path);
+        }
+        return $this->storage_path;
+    }
+
     public function store(): BelongsTo
     {
         return $this->belongsTo(Store::class);
