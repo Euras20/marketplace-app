@@ -23,11 +23,11 @@ class ProcessImportJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public function __construct(public ImportJob $job) {}
+    public function __construct(public ImportJob $importJob) {}
 
     public function handle(): void
     {
-        $rows = ImportRow::where('import_job_id', $this->job->id)
+        $rows = ImportRow::where('import_job_id', $this->importJob->id)
             ->where('status', ImportRow::STATUS_VALID)
             ->get();
 
@@ -38,7 +38,7 @@ class ProcessImportJob implements ShouldQueue
 
             try {
                 $payload = $row->payload ?? [];
-                $storeId = $this->job->store_id;
+                $storeId = $this->importJob->store_id;
 
                 $category = null;
                 if (!empty($payload['category_slug'])) {
@@ -133,11 +133,11 @@ class ProcessImportJob implements ShouldQueue
             }
         }
 
-        $failed = ImportRow::where('import_job_id', $this->job->id)
+        $failed = ImportRow::where('import_job_id', $this->importJob->id)
             ->where('status', ImportRow::STATUS_FAILED)
             ->exists();
 
-        $this->job->update([
+        $this->importJob->update([
             'status' => $failed ? ImportJob::STATUS_COMPLETED_WITH_ERRORS : ImportJob::STATUS_COMPLETED,
             'processed_rows' => $rows->count(),
             'completed_at' => now(),
