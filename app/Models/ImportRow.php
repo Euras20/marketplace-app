@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ImportRow extends Model
 {
+    public $incrementing = true;
+    protected $keyType = 'int';
+
     protected $fillable = [
         'store_id',
         'import_job_id',
@@ -20,6 +23,7 @@ class ImportRow extends Model
     ];
 
     protected $casts = [
+        'payload' => 'array',
         'error_codes' => 'array',
         'error_messages' => 'array',
     ];

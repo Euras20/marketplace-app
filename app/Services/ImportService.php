@@ -82,14 +82,14 @@ class ImportService
             $status = empty($errors) ? ImportRow::STATUS_VALID : ImportRow::STATUS_INVALID;
 
             ImportRow::create([
-                'payload' => $row,
-                'store_id' => $job->store_id,
-                'import_job_id' => $job->id,
-                'row_number' => $index + 2, // header is row 1
+                'payload' => is_array($row) ? $row : [],
+                'store_id' => (int) $job->store_id,
+                'import_job_id' => (int) $job->id,
+                'row_number' => (int) ($index + 2),
                 'sku' => $sku,
                 'status' => $status,
-                'error_codes' => empty($errors) ? null : ['validation'],
-                'error_messages' => empty($errors) ? null : $errors,
+                'error_codes' => empty($errors) ? [] : ['validation'],
+                'error_messages' => empty($errors) ? [] : array_values($errors),
             ]);
 
             if (empty($errors)) {
