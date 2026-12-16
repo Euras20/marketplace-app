@@ -81,16 +81,35 @@ class ImportService
 
             $status = empty($errors) ? ImportRow::STATUS_VALID : ImportRow::STATUS_INVALID;
 
-            ImportRow::create([
-                'payload' => is_array($row) ? $row : [],
-                'store_id' => (int) $job->store_id,
-                'import_job_id' => (int) $job->id,
-                'row_number' => (int) ($index + 2),
-                'sku' => $sku,
-                'status' => $status,
-                'error_codes' => empty($errors) ? [] : ['validation'],
-                'error_messages' => empty($errors) ? [] : array_values($errors),
-            ]);
+            try {
+                ImportRow::create([
+                    'payload' => is_array($row) ? $row : [],
+                    'store_id' => (int) $job->store_id,
+                    'import_job_id' => (int) $job->id,
+                    'row_number' => (int) ($index + 2),
+                    'sku' => $sku,
+                    'status' => $status,
+                    'error_codes' => empty($errors) ? [] : ['validation'],
+                    'error_messages' => empty($errors) ? [] : array_values($errors),
+                ]);
+            } catch (\Throwable $e) {
+                $errors[] = 'Row save failed: ' . $e->getMessage();
+                $status = ImportRow::STATUS_INVALID;
+                try {
+                    ImportRow::create([
+                        'payload' => is_array($row) ? $row : [],
+                        'store_id' => (int) $job->store_id,
+                        'import_job_id' => (int) $job->id,
+                        'row_number' => (int) ($index + 2),
+                        'sku' => $sku,
+                        'status' => ImportRow::STATUS_INVALID,
+                        'error_codes' => ['save_failed'],
+                        'error_messages' => [$e->getMessage()],
+                    ]);
+                } catch (\Throwable $e2) {
+                    // give up on this row
+                }
+            }
 
             if (empty($errors)) {
                 $valid++;
@@ -117,8 +136,25 @@ class ImportService
     {
         $this->assertSameStore($job);
 
+        // Allow confirmation if ready, or if validation was interrupted but rows exist
+        $allowed = [
+            ImportJob::STATUS_READY,
+            ImportJob::STATUS_VALIDATING,
+            ImportJob::STATUS_UPLOADED,
+        ];
+        if (!in_array($job->status, $allowed, true)) {
+            throw new \RuntimeException('Job is not ready for confirmation. Current status: ' . $job->status);
+        }
+
+        // If it never finished validation, mark it ready so processing can proceed
         if ($job->status !== ImportJob::STATUS_READY) {
-            throw new \RuntimeException('Job is not ready for confirmation.');
+            $job->update([
+                'status' => ImportJob::STATUS_READY,
+                'total_rows' => $job->rows()->count(),
+                'valid_rows' => $job->rows()->where('status', ImportRow::STATUS_VALID)->count(),
+                'invalid_rows' => $job->rows()->where('status', ImportRow::STATUS_INVALID)->count(),
+            ]);
+            $job->refresh();
         }
 
         $job->update([
