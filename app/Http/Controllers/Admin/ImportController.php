@@ -113,11 +113,20 @@ class ImportController
 
     public function confirm(ImportJob $job)
     {
-        $job = $this->imports->confirm($job);
+        try {
+            $job = $this->imports->confirm($job);
 
-        // Process immediately so import works without a queue worker.
-        (new \App\Jobs\ProcessImportJob($job))->handle();
+            // Process immediately so import works without a queue worker.
+            (new \App\Jobs\ProcessImportJob($job))->handle();
 
-        return response()->json($job->fresh('rows'));
+            return response()->json($job->fresh('rows'));
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'exception' => get_class($e),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ], 500);
+        }
     }
 }
