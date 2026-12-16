@@ -136,34 +136,28 @@ class ImportService
     {
         $this->assertSameStore($job);
 
-        // Allow confirmation if ready, or if validation was interrupted but rows exist
+        // Idempotent: allow re-confirm on processing / ready / validating / uploaded
         $allowed = [
             ImportJob::STATUS_READY,
             ImportJob::STATUS_VALIDATING,
             ImportJob::STATUS_UPLOADED,
+            ImportJob::STATUS_PROCESSING,
+            ImportJob::STATUS_FAILED,
         ];
         if (!in_array($job->status, $allowed, true)) {
             throw new \RuntimeException('Job is not ready for confirmation. Current status: ' . $job->status);
         }
 
-        // If it never finished validation, mark it ready so processing can proceed
-        if ($job->status !== ImportJob::STATUS_READY) {
-            $job->update([
-                'status' => ImportJob::STATUS_READY,
-                'total_rows' => $job->rows()->count(),
-                'valid_rows' => $job->rows()->where('status', ImportRow::STATUS_VALID)->count(),
-                'invalid_rows' => $job->rows()->where('status', ImportRow::STATUS_INVALID)->count(),
-            ]);
-            $job->refresh();
-        }
-
+        // Ensure counts are up to date
         $job->update([
+            'total_rows' => $job->rows()->count(),
+            'valid_rows' => $job->rows()->where('status', ImportRow::STATUS_VALID)->count(),
+            'invalid_rows' => $job->rows()->where('status', ImportRow::STATUS_INVALID)->count(),
             'status' => ImportJob::STATUS_PROCESSING,
-            'started_at' => now(),
+            'started_at' => $job->started_at ?? now(),
         ]);
 
-        // In production: dispatch ProcessImportJob::dispatch($job)
-        return $job;
+        return $job->fresh();
     }
 
     private function assertSameStore(ImportJob $job): void
