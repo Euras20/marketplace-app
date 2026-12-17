@@ -14,8 +14,7 @@ info:
 servers:
   - url: https://marketplace-app-production-6dae1174.up.railway.app/api
     description: Production
-  - url: http://localhost:8000/api
-    description: Local development
+
 
 security:
   - ApiKeyAuth: []
