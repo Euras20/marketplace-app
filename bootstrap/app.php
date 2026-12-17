@@ -29,6 +29,8 @@ return Application::configure(basePath: dirname(__DIR__))
         'admin.store'          => \App\Http\Middleware\AdminStoreContext::class,
         'require.age'          => \App\Http\Middleware\RequireAgeAssurance::class,
         'rate.sensitive'       => \App\Http\Middleware\RateLimitSensitiveEndpoints::class,
+                       // add this line
+        'jseurope.chatbot'     => \App\Http\Middleware\JsEuropeChatbotAuth::class
     ]);
 })
     ->withExceptions(function (Exceptions $exceptions): void {
