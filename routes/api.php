@@ -19,7 +19,16 @@ use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\DeliveryController;
 use App\Http\Controllers\Admin\ImportController;
 use App\Http\Controllers\Admin\SettingsController;
-use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\JsEurope\ChatbotProductController;
+
+// JS Europe chatbot (read-only public product catalogue)
+Route::prefix('jseurope')
+    ->middleware(['jseurope.chatbot'])
+    ->group(function () {
+        Route::get('/products', [ChatbotProductController::class, 'index']);
+        Route::get('/products/{id}', [ChatbotProductController::class, 'show']);
+    });
+
 
 // Health
 Route::get('/health', HealthController::class);
